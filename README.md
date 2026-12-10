@@ -52,6 +52,12 @@ jupyter lab notebooks/
 Ноутбуки:
 - `1_EDA.ipynb` — разведочный анализ (события, пользователи, соцдем-кластеры, товары).
 - `2_baseline_top_pop.ipynb` — бейзлайн: top-pop товары по сглаженной конверсии seen→tap в разрезе соцдем-кластеров (`CTR = (clicks + α·CTR_global) / (views + α)`) против ALS (implicit, factors=64, 20 итераций, обучается на кликах train); оценка Recall/Precision/HitRate@20 на последних 7 днях.
+- `3_sasrec_baseline.ipynb` — temporal-сплит и SASRec.
+- `4_seeds.ipynb` — SASRec на нескольких seed.
+- `5_comparison.ipynb` — сравнение ALS, EASE, RDLAE, ItemKNN, LogReg, SASRec, Two-Tower и Top-Pop.
+- `6_errors.ipynb` — разбор ошибок SASRec.
+- `7_learning_curve.ipynb` — кривая обучения SASRec.
+- `8_augmentations.ipynb` — аугментации SASRec.
 
 ---
 
@@ -114,50 +120,28 @@ jupyter lab notebooks/
 ## Структура репозитория
 
 ```
-├── LICENSE            <- Open-source license if one is chosen
-├── Makefile           <- Makefile with convenience commands like `make data` or `make train`
-├── README.md          <- The top-level README for developers using this project.
+├── Makefile           <- команды: download, data
+├── pyproject.toml     <- метаданные пакета res_sys
+├── requirements.txt   <- зависимости
 ├── data
-│   ├── external       <- Data from third party sources.
-│   ├── interim        <- Intermediate data that has been transformed.
-│   ├── processed      <- The final, canonical data sets for modeling.
-│   └── raw            <- The original, immutable data dump.
+│   ├── external       <- внешние данные
+│   ├── interim        <- промежуточные данные
+│   ├── processed      <- подготовленные выборки
+│   └── raw            <- исходный дамп T-ECD
 │
-├── docs               <- A default mkdocs project; see www.mkdocs.org for details
-│
-├── models             <- Trained and serialized models, model predictions, or model summaries
-│
-├── notebooks          <- Jupyter notebooks. Naming convention is a number (for ordering),
-│                         the creator's initials, and a short `-` delimited description, e.g.
-│                         `1.0-jqp-initial-data-exploration`.
-│
-├── pyproject.toml     <- Project configuration file with package metadata for 
-│                         res_sys and configuration for tools like black
-│
-├── references         <- Data dictionaries, manuals, and all other explanatory materials.
-│
-├── reports            <- Generated analysis as HTML, PDF, LaTeX, etc.
-│   └── figures        <- Generated graphics and figures to be used in reporting
-│
-├── requirements.txt   <- The requirements file for reproducing the analysis environment, e.g.
-│                         generated with `pip freeze > requirements.txt`
-│
-├── setup.cfg          <- Configuration file for flake8
-│
-└── res_sys   <- Source code for use in this project.
-    │
-    ├── __init__.py             <- Makes res_sys a Python module
-    │
-    ├── config.py               <- Store useful variables and configuration
-    │
-    ├── dataset.py              <- Scripts to download or generate data
-    │
-    ├── features.py             <- Code to create features for modeling
-    │
-    ├── modeling                
-    │   ├── __init__.py 
-    │   ├── predict.py          <- Code to run model inference with trained models          
-    │   └── train.py            <- Code to train models
-    │
-    └── plots.py                <- Code to create visualizations
+├── docs               <- документация
+├── models             <- чекпоинты
+├── notebooks
+├── references         <- справочные материалы
+├── reports            <- CSV метрик
+├── tests
+└── res_sys            <- код проекта
+    └── modeling       <- обучение, recommend и отчёт
+        ├── als
+        ├── ease
+        ├── itemknn
+        ├── logreg
+        ├── rdlae
+        ├── sasrec
+        └── two_tower
 ```

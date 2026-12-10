@@ -20,6 +20,7 @@ def main(
     allow_patterns: str = "dataset/small/marketplace/*",
     output_dir: Path = RAW_DATA_DIR,
 ) -> None:
+    token = os.getenv("HF_TOKEN") or os.getenv("HUGGING_FACE_HUB_TOKEN")
 
     logger.info(f"Downloading files matching '{allow_patterns}' from HF repo '{repo_id}'...")
 
@@ -31,6 +32,7 @@ def main(
             repo_type="dataset",
             allow_patterns=allow_patterns,
             local_dir=output_dir,
+            token=token,
         )
         logger.success(f"T-ECD dataset files successfully downloaded into: {output_dir}")
 
@@ -38,8 +40,9 @@ def main(
             repo_id="t-tech/T-ECD",
             repo_type="dataset",
             filename="dataset/full/users.pq",
-            local_dir=RAW_DATA_DIR
-)
+            local_dir=RAW_DATA_DIR,
+            token=token,
+        )
 
     except Exception as e:
         logger.error(f"Failed to download dataset via snapshot_download: {e}")
