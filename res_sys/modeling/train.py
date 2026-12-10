@@ -1,30 +1,28 @@
-from pathlib import Path
+"""Train a recommender."""
 
-from loguru import logger
-from tqdm import tqdm
-import typer
+from __future__ import annotations
 
-from res_sys.config import MODELS_DIR, PROCESSED_DATA_DIR
+import importlib
 
-app = typer.Typer()
+from res_sys.modeling.models import Model
 
 
-@app.command()
-def main(
-    # ---- REPLACE DEFAULT PATHS AS APPROPRIATE ----
-    features_path: Path = PROCESSED_DATA_DIR / "features.csv",
-    labels_path: Path = PROCESSED_DATA_DIR / "labels.csv",
-    model_path: Path = MODELS_DIR / "model.pkl",
-    # -----------------------------------------
-)-> None:
-    # ---- REPLACE THIS WITH YOUR OWN CODE ----
-    logger.info("Training some model...")
-    for i in tqdm(range(10), total=10):
-        if i == 5:
-            logger.info("Something happened for iteration 5.")
-    logger.success("Modeling training complete.")
-    # -----------------------------------------
+def train(model: Model | str, **kwargs) -> None:
+    target = Model(model)
+    module = importlib.import_module(target.entry("train"))
+    module.train(**kwargs)
+
+
+def main() -> None:
+    import sys
+
+    try:
+        model = Model(sys.argv[1])
+    except (IndexError, ValueError):
+        names = "|".join(model.value for model in Model)
+        raise SystemExit(f"usage: python -m res_sys.modeling.train <{names}>") from None
+    train(model)
 
 
 if __name__ == "__main__":
-    app()
+    main()
