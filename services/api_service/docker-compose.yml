@@ -21,6 +21,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      additional_contexts:
+        modeling_source: ../../res_sys/modeling
     container_name: recsys_api
     restart: unless-stopped
     depends_on:
@@ -33,6 +35,10 @@ services:
     environment:
       DB_HOST: db
       DB_PORT: 5432
+      MODEL_ARTIFACTS_ROOT: /artifacts
+    volumes:
+      - ../../models:/artifacts/models:ro
+      - ../../data/processed:/artifacts/data/processed:ro
     ports:
       - "8000:8000"
     networks:

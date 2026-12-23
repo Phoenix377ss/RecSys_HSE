@@ -17,6 +17,7 @@ RUN pip install --upgrade pip && pip install -r requirements.txt
 
 
 COPY . .
+COPY --from=modeling_source / /app/res_sys/modeling/
 
 # Непривилегированный пользователь (требование PRO/BASE)
 RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app
@@ -25,4 +26,4 @@ USER appuser
 EXPOSE 8000
 
 # Применяем миграции и запускаем API
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.app:app --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-c", "alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port 8000"]

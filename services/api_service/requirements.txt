@@ -7,7 +7,8 @@ pydantic==2.14.3
 pydantic-settings==2.16.4
 python-dotenv==1.2.2
 loguru==0.8.0
-python-jose[cryptography]==3.5.0
-passlib[bcrypt]==1.9.5
+passlib==1.9.5
 python-multipart==0.0.20
 PyJWT==2.15.1
+numpy>=2.2,<3
+scipy>=1.15,<2

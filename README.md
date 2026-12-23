@@ -61,6 +61,54 @@ jupyter lab notebooks/
 
 ---
 
+## API рекомендаций
+
+Для запроса по `history` нужны два файла из одного временного сплита.
+
+- Веса `models/ease_temporal/weights.npz`.
+- Encoder товаров `models/ease_temporal/item_encoder.json`.
+
+Веса можно пересобрать командой `python -m res_sys.modeling.train ease` из корня репозитория
+в окружении моделей при наличии `models/als_temporal_weighted/user_items.npz`.
+Для запросов по `user_id` дополнительно нужны эта матрица и правило
+`LabelEncodingRule_user_id.replay` из `data/processed/sasrec_temporal/encoder.replay`.
+
+```bash
+cd services/api_service
+mkdir -p .envs
+cp -n env_examples/.env.api_example .envs/.env.api
+cp -n env_examples/.env.auth_example .envs/.env.auth
+cp -n env_examples/.env.db_example .envs/.env.db
+```
+
+Задайте `SECRET_KEY` в `.envs/.env.auth` и `POSTGRES_PASSWORD` в `.envs/.env.db`.
+Секрет для JWT можно сгенерировать командой `python3 -c 'import secrets; print(secrets.token_hex(32))'`.
+Модель выбирается через `RECOMMENDER_MODEL` в `.envs/.env.api`. Сейчас доступна `ease`, она же используется по умолчанию.
+Compose подключает каталоги `models/` и `data/processed/` только для чтения. Загрузчик выбранной модели ищет в них свои артефакты.
+Запустите `docker compose up --build -d` из `services/api_service`.
+Swagger доступен на [localhost:8000/docs](http://localhost:8000/docs).
+
+```bash
+curl -fsS http://localhost:8000/health
+curl -fsS http://localhost:8000/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"demo","password":"demo-password-123"}'
+TOKEN=$(curl -fsS http://localhost:8000/login \
+  --data-urlencode 'username=demo' --data-urlencode 'password=demo-password-123' \
+  | python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')
+curl -fsS http://localhost:8000/forward \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"history":["nfmcg_18106422","nfmcg_8797298"],"top_k":5}'
+curl -fsS http://localhost:8000/history -H "Authorization: Bearer $TOKEN"
+```
+
+Регистрировать `demo` нужно один раз. Для другого набора весов используйте идентификаторы
+из соответствующего каталога модели.
+
+Из `services/api_service` тесты можно запустить командой `uv run --extra dev pytest`.
+
+---
+
 ## Задачи и план работ
 
 ### Ресерч

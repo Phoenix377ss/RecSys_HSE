@@ -1,61 +1,63 @@
 """SQLAlchemy models for the recommendation system API."""
 
-from __future__ import annotations
+from datetime import UTC, datetime
 
-
-from sqlalchemy import Column, Integer, String, DateTime, Float, BigInteger, ForeignKey, Index
+from sqlalchemy import JSON, BigInteger, DateTime, Float, ForeignKey, Index, String
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import DeclarativeBase
-from datetime import datetime, timezone
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
 
 class Base(DeclarativeBase):
     pass
 
-# --- 1. Пользователи API (Авторизация) ---
+
 class User(Base):
     __tablename__ = "users"
 
-    id = Column(Integer, primary_key=True, index=True) 
-    username = Column(String, unique=True, nullable=False)
-    password_hash = Column(String, nullable=False)
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    username: Mapped[str] = mapped_column(String, unique=True)
+    password_hash: Mapped[str] = mapped_column(String)
 
-# --- 2. Айтемы (ML) ---
+
 class Item(Base):
     __tablename__ = "items"
 
-    id = Column(String(255), primary_key=True, index=True)
-    
-    # Добавили model_name: какая модель сгенерировала эти фичи
-    model_name = Column(String(100), nullable=False, default="baseline")
-    features = Column(JSONB, nullable=True)
-    
-    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    id: Mapped[str] = mapped_column(String(255), primary_key=True, index=True)
+    model_name: Mapped[str] = mapped_column(String(100), default="baseline")
+    features: Mapped[dict[str, object] | None] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql")
+    )
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC)
+    )
 
-# --- 3. ML-пользователи (Для инференса) ---
+
 class MLUser(Base):
     __tablename__ = "ml_users"
 
-    id = Column(BigInteger, primary_key=True, index=True)
-    
-    # Добавили model_name: какая модель сгенерировала фичи юзера
-    model_name = Column(String(100), nullable=False, default="baseline")
-    features = Column(JSONB, nullable=True)
-    
-    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, index=True)
+    model_name: Mapped[str] = mapped_column(String(100), default="baseline")
+    features: Mapped[dict[str, object] | None] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql")
+    )
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC)
+    )
 
-# --- 4. История предсказаний ---
+
 class PredictionHistory(Base):
     __tablename__ = "prediction_history"
 
-    id = Column(Integer, primary_key=True, index=True)
-    owner_id = Column(Integer, ForeignKey("users.id"), nullable=False) 
-    
-    # Добавили model_name: какая модель сделала предсказание
-    model_name = Column(String(100), nullable=False)
-    
-    items = Column(JSONB, nullable=False)
-    latency_ms = Column(Float, nullable=False)
-    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    model_name: Mapped[str] = mapped_column(String(100))
+    items: Mapped[list[dict[str, str | float]]] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql")
+    )
+    latency_ms: Mapped[float] = mapped_column(Float)
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC)
+    )
 
     __table_args__ = (
         Index("ix_prediction_history_owner_created", owner_id, created_at.desc(), id.desc()),

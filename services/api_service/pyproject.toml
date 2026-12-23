@@ -13,10 +13,11 @@ dependencies = [
     "pydantic-settings==2.16.4",
     "python-dotenv==1.2.2",
     "loguru==0.8.0",
-    "python-jose[cryptography]==3.5.0",
-    "passlib[bcrypt]==1.9.5",
+    "passlib==1.9.5",
     "python-multipart==0.0.20",
     "pyjwt==2.15.1",
+    "numpy>=2.2,<3",
+    "scipy>=1.15,<2",
 ]
 
 [project.optional-dependencies]
@@ -26,6 +27,9 @@ dev = [
     "pytest==9.2.0",
     "httpx==0.29.0",
 ]
+
+[tool.setuptools]
+py-modules = ["main", "model_loader"]
 
 [tool.setuptools.packages.find]
 include = ["app*"]
@@ -46,4 +50,4 @@ check_untyped_defs = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = [".", "../.."]
