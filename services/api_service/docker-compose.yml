@@ -1,0 +1,52 @@
+services:
+  db:
+    image: postgres:16
+    container_name: recsys_db
+    restart: unless-stopped
+    env_file:
+      - .envs/.env.db
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - 5432:5432
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - recsys_net
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      additional_contexts:
+        modeling_source: ../../res_sys/modeling
+    container_name: recsys_api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .envs/.env.api
+      - .envs/.env.auth
+      - .envs/.env.db
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      MODEL_ARTIFACTS_ROOT: /artifacts
+    volumes:
+      - ../../models:/artifacts/models:ro
+      - ../../data/processed:/artifacts/data/processed:ro
+    ports:
+      - "8000:8000"
+    networks:
+      - recsys_net
+
+volumes:
+  pgdata:
+
+networks:
+  recsys_net:
+    driver: bridge

@@ -24,7 +24,7 @@ def _fit_ease(X: csr_matrix, lam: float) -> np.ndarray:
     P = np.linalg.inv(G)
     diag = np.diag(P).copy()
     diag[diag == 0] = 1e-12
-    B = P / (-diag[:, None])
+    B = P / (-diag[None, :])
     np.fill_diagonal(B, 0.0)
     return B.astype(np.float32)
 
