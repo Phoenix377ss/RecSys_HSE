@@ -10,5 +10,5 @@ loguru==0.8.0
 passlib==1.9.5
 python-multipart==0.0.20
 PyJWT==2.15.1
-numpy>=2.2,<3
-scipy>=1.15,<2
+numpy==2.5.5
+scipy==1.18.1

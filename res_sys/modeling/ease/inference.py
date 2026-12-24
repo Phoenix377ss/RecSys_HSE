@@ -1,6 +1,6 @@
 """Online EASE inference from weights and an encoded interaction history."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 from pathlib import Path
 
@@ -25,6 +25,14 @@ class UserHistoryUnavailableError(RuntimeError):
 class ScoredItem:
     item_id: str
     score: float
+
+
+@dataclass(frozen=True)
+class ScoredHistory:
+    """Рекомендации и товары из запроса, не участвовавшие в расчёте."""
+
+    items: list[ScoredItem]
+    skipped_item_ids: list[str] = field(default_factory=list)
 
 
 def read_mapping(encoder_path: Path, field: str) -> dict[str, int]:
@@ -64,8 +72,8 @@ class EaseInference:
             raise ValueError("Invalid EASE weights or item indices")
 
         self.item_mapping = read_mapping(encoder_path, "item_id")
-        items_by_index = {index: item_id for item_id, index in self.item_mapping.items()}
-        self.item_ids = tuple(items_by_index[int(index)] for index in encoded_items)
+        self.items_by_index = {index: item_id for item_id, index in self.item_mapping.items()}
+        self.item_ids = tuple(self.items_by_index[int(index)] for index in encoded_items)
         self.positions = {int(index): position for position, index in enumerate(encoded_items)}
 
         self.user_items = (
@@ -90,7 +98,7 @@ class EaseInference:
     def supports_user_id(self) -> bool:
         return self.user_items is not None
 
-    def score_history(self, history: list[str], top_k: int) -> list[ScoredItem]:
+    def score_history(self, history: list[str], top_k: int) -> ScoredHistory:
         encoded_history = []
         for item_id in history:
             if item_id not in self.item_mapping:
@@ -98,7 +106,7 @@ class EaseInference:
             encoded_history.append(self.item_mapping[item_id])
         return self._score(encoded_history, top_k)
 
-    def score_user(self, user_id: int, top_k: int) -> list[ScoredItem]:
+    def score_user(self, user_id: int, top_k: int) -> ScoredHistory:
         if self.user_items is None:
             raise UserHistoryUnavailableError("Истории пользователей датасета недоступны")
         index = self.user_mapping.get(str(user_id))
@@ -106,10 +114,15 @@ class EaseInference:
             raise UnknownDatasetUserError("Пользователь отсутствует в датасете")
         return self._score(self.user_items.getrow(index).indices.tolist(), top_k)
 
-    def _score(self, encoded_history: list[int], top_k: int) -> list[ScoredItem]:
-        seen_positions = [
-            self.positions[item] for item in encoded_history if item in self.positions
-        ]
+    def _score(self, encoded_history: list[int], top_k: int) -> ScoredHistory:
+        seen_positions: list[int] = []
+        skipped_ids: list[str] = []
+        for item in encoded_history:
+            position = self.positions.get(item)
+            if position is None:
+                skipped_ids.append(self.items_by_index[item])
+            else:
+                seen_positions.append(position)
         if not seen_positions:
             raise InvalidHistoryError(
                 "В истории нет товаров, для которых EASE может рассчитать рекомендации"
@@ -120,8 +133,9 @@ class EaseInference:
         scores = history_vector @ self.weights
         scores[seen_positions] = -np.inf
         ranked = np.argsort(-scores, kind="stable")[:top_k]
-        return [
+        items = [
             ScoredItem(item_id=self.item_ids[index], score=float(scores[index]))
             for index in ranked
             if np.isfinite(scores[index])
         ]
+        return ScoredHistory(items=items, skipped_item_ids=list(dict.fromkeys(skipped_ids)))

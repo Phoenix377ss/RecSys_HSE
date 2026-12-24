@@ -1,5 +1,5 @@
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import Mock
@@ -17,7 +17,7 @@ import main
 from app.app import create_app
 from app.database import get_session
 from app.models import Base, PredictionHistory
-from app.recommender import UserHistoryUnavailableError
+from app.recommender import ScoringResult, UserHistoryUnavailableError
 from app.schemas import RecommendationItem
 from model_loader import configured_model
 
@@ -25,13 +25,13 @@ PASSWORD = "test-password-123"
 
 
 @pytest.fixture
-def database_sessions() -> Iterator[Callable[[], Iterator[Session]]]:
+def database_sessions() -> Iterator[Callable[[], Generator[Session, None, None]]]:
     engine = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )
     Base.metadata.create_all(engine)
 
-    def test_session() -> Iterator[Session]:
+    def test_session() -> Generator[Session, None, None]:
         with Session(engine) as session:
             yield session
 
@@ -166,14 +166,32 @@ def test_forward_scores_and_persists_only_unseen_items(client: TestClient) -> No
         {"item_id": "strong", "score": 0.75},
         {"item_id": "weak", "score": 0.25},
     ]
+    assert prediction["skipped_item_ids"] == []
     history = client.get("/history", headers=headers).json()
     assert history[0]["id"] == prediction["prediction_id"]
     assert history[0]["items"] == prediction["items"]
     assert client.get("/stats", headers=headers).json()["total_calls"] == 1
 
 
+def test_forward_reports_history_items_outside_model_head(client: TestClient) -> None:
+    headers = log_in(client, "alice")
+    response = client.post(
+        "/forward",
+        headers=headers,
+        json={"history": ["outside", "viewed", "outside"], "top_k": 10},
+    )
+    assert response.status_code == 200
+    prediction = response.json()
+    assert prediction["skipped_item_ids"] == ["outside"]
+    assert prediction["items"] == [
+        {"item_id": "strong", "score": 0.75},
+        {"item_id": "weak", "score": 0.25},
+    ]
+    assert client.get("/history", headers=headers).json()[0]["items"] == prediction["items"]
+
+
 def test_endpoints_depend_on_the_active_recommender(
-    database_sessions: Callable[[], Iterator[Session]],
+    database_sessions: Callable[[], Generator[Session, None, None]],
 ) -> None:
     class AlternativeRecommender:
         name = "Alternative"
@@ -181,12 +199,12 @@ def test_endpoints_depend_on_the_active_recommender(
         item_count = 2
         supports_user_id = False
 
-        def score_history(self, history: list[str], top_k: int) -> list[RecommendationItem]:
+        def score_history(self, history: list[str], top_k: int) -> ScoringResult:
             assert history == ["viewed"]
             assert top_k == 1
-            return [RecommendationItem(item_id="alternative-item", score=0.42)]
+            return ScoringResult(items=[RecommendationItem(item_id="alternative-item", score=0.42)])
 
-        def score_user(self, user_id: int, top_k: int) -> list[RecommendationItem]:
+        def score_user(self, user_id: int, top_k: int) -> ScoringResult:
             raise UserHistoryUnavailableError("Dataset history unavailable")
 
     application = create_app(AlternativeRecommender, model_name=AlternativeRecommender.name)

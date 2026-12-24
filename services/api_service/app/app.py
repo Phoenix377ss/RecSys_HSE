@@ -15,7 +15,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.auth import create_access_token, get_current_user, password_hasher
+from app.auth import create_access_token, dummy_password_hash, get_current_user, password_hasher
 from app.database import get_session
 from app.models import PredictionHistory, User
 from app.recommender import (
@@ -131,16 +131,21 @@ def register(request: RegisterRequest, session: Session = Depends(get_session)) 
     return response
 
 
+# Совместимый алиас /auth/login для клиентов с префиксными путями; из OpenAPI
+# скрыт, чтобы не дублировать эндпоинт в Swagger.
 @router.post("/auth/login", include_in_schema=False)
 @router.post("/login", responses={401: {"description": "Неверный логин или пароль"}})
 def login(
     form_data: OAuth2PasswordRequestForm = Depends(), session: Session = Depends(get_session)
 ) -> TokenResponse:
     user = session.scalar(select(User).where(User.username == form_data.username))
+    # Фиктивный хеш: pbkdf2 считается и для несуществующего пользователя,
+    # чтобы время ответа не раскрывало существование логина.
+    password_hash = user.password_hash if user is not None else dummy_password_hash
     if (
-        user is None
-        or len(form_data.password) > 128
-        or not password_hasher.verify(form_data.password, user.password_hash)
+        len(form_data.password) > 128
+        or not password_hasher.verify(form_data.password, password_hash)
+        or user is None
     ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -172,7 +177,7 @@ def forward(
 ) -> ForwardResponse:
     started_at = perf_counter()
     try:
-        items = (
+        result = (
             model.score_user(request.user_id, request.top_k)
             if request.user_id is not None
             else model.score_history(request.history or [], request.top_k)
@@ -189,13 +194,16 @@ def forward(
     prediction = PredictionHistory(
         owner_id=current_user.id,
         model_name=model.name,
-        items=[{"item_id": item.item_id, "score": item.score} for item in items],
+        items=[{"item_id": item.item_id, "score": item.score} for item in result.items],
         latency_ms=(perf_counter() - started_at) * 1000,
     )
     session.add(prediction)
     session.flush()
     response = ForwardResponse(
-        prediction_id=prediction.id, model_version=model.version, items=items
+        prediction_id=prediction.id,
+        model_version=model.version,
+        items=result.items,
+        skipped_item_ids=result.skipped_item_ids,
     )
     session.commit()
     return response
@@ -216,6 +224,7 @@ def refresh_recommendations(
         prediction_id=result.prediction_id,
         model_version=result.model_version,
         items=result.items,
+        skipped_item_ids=result.skipped_item_ids,
     )
 
 
@@ -263,6 +272,11 @@ def delete_history(
 def get_stats(
     current_user: User = Depends(get_current_user), session: Session = Depends(get_session)
 ) -> StatsResponse:
+    """Статистика успешных вызовов /forward текущего пользователя.
+
+    latency_ms в истории предсказаний — время скоринга модели (мс), без записи
+    в БД; неудачные вызовы в статистику не попадают.
+    """
     latencies = session.scalars(
         select(PredictionHistory.latency_ms).where(PredictionHistory.owner_id == current_user.id)
     ).all()

@@ -52,6 +52,10 @@ class ForwardResponse(BaseModel):
     prediction_id: int
     model_version: str
     items: list[RecommendationItem]
+    skipped_item_ids: list[str] = Field(
+        default_factory=list,
+        description="Товары из history вне головы модели — не участвовали в расчёте",
+    )
 
 
 class RefreshResponse(ForwardResponse):

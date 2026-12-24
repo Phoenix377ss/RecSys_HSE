@@ -13,6 +13,7 @@ from app.recommender import (
     InvalidHistoryError,
     ModelLoadError,
     Recommender,
+    ScoringResult,
     UnknownDatasetUserError,
     UserHistoryUnavailableError,
 )
@@ -22,18 +23,21 @@ if TYPE_CHECKING:
     from res_sys.modeling.ease import inference
 
 
-def _api_items(score: Callable[[], list[inference.ScoredItem]]) -> list[RecommendationItem]:
+def _api_items(score: Callable[[], inference.ScoredHistory]) -> ScoringResult:
     from res_sys.modeling.ease import inference
 
     try:
-        items = score()
+        scored = score()
     except inference.InvalidHistoryError as exc:
         raise InvalidHistoryError(str(exc)) from exc
     except inference.UnknownDatasetUserError as exc:
         raise UnknownDatasetUserError(str(exc)) from exc
     except inference.UserHistoryUnavailableError as exc:
         raise UserHistoryUnavailableError(str(exc)) from exc
-    return [RecommendationItem(item_id=item.item_id, score=item.score) for item in items]
+    return ScoringResult(
+        items=[RecommendationItem(item_id=item.item_id, score=item.score) for item in scored.items],
+        skipped_item_ids=scored.skipped_item_ids,
+    )
 
 
 class _EaseRecommender:
@@ -51,10 +55,10 @@ class _EaseRecommender:
     def supports_user_id(self) -> bool:
         return self._model.supports_user_id
 
-    def score_history(self, history: list[str], top_k: int) -> list[RecommendationItem]:
+    def score_history(self, history: list[str], top_k: int) -> ScoringResult:
         return _api_items(lambda: self._model.score_history(history, top_k))
 
-    def score_user(self, user_id: int, top_k: int) -> list[RecommendationItem]:
+    def score_user(self, user_id: int, top_k: int) -> ScoringResult:
         return _api_items(lambda: self._model.score_user(user_id, top_k))
 
 

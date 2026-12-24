@@ -14,6 +14,9 @@ from app.models import User
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
 password_hasher = pbkdf2_sha256.using(rounds=600_000)
+# Фиктивный хеш для проверки пароля несуществующего пользователя:
+# время ответа логина не должно зависеть от существования логина.
+dummy_password_hash = password_hasher.hash("recsys-login-timing-equalizer")
 
 
 def create_access_token(user_id: int) -> str:
